@@ -89,5 +89,23 @@ namespace Utils
 
             return grid;
         }
+
+        public static Dictionary<Vector2Int, char> StringToGrid(string str, out (int width, int height) dimensions)
+        {
+            string[] lines = str.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            Dictionary<Vector2Int, char> grid = new Dictionary<Vector2Int, char>();
+            dimensions.width = lines[0].Length;
+            dimensions.height = lines.Length;
+            for (int x = 0; x < lines[0].Length; x++)
+            {
+                for (int y = 0; y < lines.Length; y++)
+                {
+                    Vector2Int pos = new Vector2Int(x, y);
+                    grid.Add(pos, lines[lines.Length - 1 - y][x]);
+                }
+            }
+
+            return grid;
+        }
     }
 }
