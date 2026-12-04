@@ -8,7 +8,7 @@ namespace _2026
         static void Main(string[] args)
         {
             var inputPath = Path.Combine(AppContext.BaseDirectory, "input.txt");
-            long result = DayHelper.Solve(Day03.Part_2, inputPath, out Stopwatch timer);
+            long result = DayHelper.Solve(Day04.Part_2, inputPath, out Stopwatch timer);
             Console.WriteLine(result);
             Console.WriteLine(timer.ElapsedMilliseconds.ToString() + "ms");
         }

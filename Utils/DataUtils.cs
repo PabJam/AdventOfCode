@@ -107,5 +107,13 @@ namespace Utils
 
             return grid;
         }
+
+        // Generate a string of repeating sub strings
+        public static string RepeatStrBuilder(this string text, uint n)
+        {
+            return new StringBuilder(text.Length * (int)n)
+              .Insert(0, text, (int)n)
+              .ToString();
+        }
     }
 }
