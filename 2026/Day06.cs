@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Runtime.InteropServices.Swift;
 using System.Text;
 using Utils;
 
@@ -53,8 +52,6 @@ namespace _2026
 
         public static long Part_2(string input)
         {
-            int center = (int)Part_1(input);
-
             string[] connectionStr = input.Split(Environment.NewLine, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             Dictionary<int, HashSet<int>> connections = new Dictionary<int, HashSet<int>>();
             for (int i = 0; i < connectionStr.Length; i++)
@@ -73,7 +70,11 @@ namespace _2026
             }
 
             Dictionary<int, Vector2Int> grid = new Dictionary<int, Vector2Int>();
-            grid.Add(center, Vector2Int.Zero);
+            Dictionary<Vector2Int, int> gridbyPos = new Dictionary<Vector2Int, int>();
+            int center = 1;
+            Vector2Int startPos = new Vector2Int(47, 30);
+            grid.Add(center, startPos);
+            gridbyPos.Add(startPos, center);
             int up, left = -1, right = -1, bottom = -1;
             up = connections[center].First();
             foreach (int neighbour in connections[center])
@@ -93,22 +94,26 @@ namespace _2026
                 if (opposite == true) { bottom = neighbour; }
             }
 
-            grid.Add(up, Vector2Int.Up);
-            grid.Add(left, Vector2Int.Left);
-            grid.Add(right, Vector2Int.Right);
-            grid.Add(bottom, Vector2Int.Down);
+            grid.Add(up, startPos + Vector2Int.Up);
+            gridbyPos.Add(startPos + Vector2Int.Up, up);
+            grid.Add(left, startPos + Vector2Int.Left);
+            gridbyPos.Add(startPos + Vector2Int.Left, left);
+            grid.Add(right, startPos + Vector2Int.Right);
+            gridbyPos.Add(startPos + Vector2Int.Right, right);
+            grid.Add(bottom, startPos + Vector2Int.Down);
+            gridbyPos.Add(startPos + Vector2Int.Down, bottom);
 
             while (true)
             {
-                PlaceCorners(connections, ref grid);
-                ExpandStraights(connections, ref grid);
+                PlaceCorners(connections, ref grid, ref gridbyPos);
+                ExpandStraights(connections, ref grid, ref gridbyPos);
                 if (grid.Count == connections.Count) { break; }
             }
-
+            Console.WriteLine(grid[2026].ToString());
             return 0;
         }
 
-        private static void PlaceCorners(Dictionary<int, HashSet<int>> connections, ref Dictionary<int, Vector2Int> grid)
+        private static void PlaceCorners(Dictionary<int, HashSet<int>> connections, ref Dictionary<int, Vector2Int> grid, ref Dictionary<Vector2Int, int> gridbyPos)
         {
             Dictionary<int, HashSet<int>> border = new Dictionary<int, HashSet<int>>();
             foreach (int number in grid.Keys)
@@ -128,12 +133,23 @@ namespace _2026
                 Vector2Int pos2 = grid[gridArr[1]];
                 if (pos1.x != pos2.x && pos1.y != pos2.y)
                 {
-                    grid.Add(number, pos1 + pos2);
+                    Vector2Int corner1 = new Vector2Int(pos1.x, pos2.y);
+                    Vector2Int corner2 = new Vector2Int(pos2.x, pos1.y);
+                    if (gridbyPos.ContainsKey(corner1))
+                    {
+                        grid.Add(number, corner2);
+                        gridbyPos.Add(corner2, number);
+                    }
+                    else
+                    {
+                        grid.Add(number, corner1);
+                        gridbyPos.Add(corner1, number);
+                    }
                 }
             }
         }
 
-        private static void ExpandStraights(Dictionary<int, HashSet<int>> connections, ref Dictionary<int, Vector2Int> grid)
+        private static void ExpandStraights(Dictionary<int, HashSet<int>> connections, ref Dictionary<int, Vector2Int> grid, ref Dictionary<Vector2Int, int> gridbyPos)
         {
             Dictionary<int, Vector2Int> additions = new Dictionary<int, Vector2Int>();
             foreach (int number in grid.Keys)
@@ -163,6 +179,7 @@ namespace _2026
             foreach (var (num, pos) in additions)
             {
                 grid.Add(num, pos);
+                gridbyPos.Add(pos, num);
             }
         }
 

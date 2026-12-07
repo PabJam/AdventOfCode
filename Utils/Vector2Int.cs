@@ -129,5 +129,10 @@ namespace Utils
         {
             return CompareTo((object?)other);
         }
+
+        public override string ToString()
+        {
+            return $"{x.ToString()},{y.ToString()}";
+        }
     }
 }
