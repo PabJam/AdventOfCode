@@ -1,4 +1,5 @@
-﻿using System;
+﻿using Microsoft.Z3;
+using System;
 using System.Collections.Generic;
 using System.Reflection.Metadata.Ecma335;
 using System.Runtime.CompilerServices;
@@ -21,7 +22,80 @@ namespace _2026
         public static long Part_2(string input)
         {
             string name = "X";
-            Console.WriteLine(GetPosition(input, name)[name].ToString());
+            string[] instructions = input.Split(Environment.NewLine, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            Dictionary<string, (RealExpr x, RealExpr y)> vars = new Dictionary<string, (RealExpr x, RealExpr y)>();
+            using Context ctx = new Context();
+            Solver solver = ctx.MkSolver();
+            foreach (string instruction in instructions)
+            {
+                if (instruction.Contains(" at "))
+                {
+                    Match match = Regex.Match(instruction, @"^([A-Z]+) is at (\d+),(\d+)$");
+                    string target = match.Groups[1].Value;
+                    if (vars.ContainsKey(target) == false)
+                    {
+                        vars.Add(target, (ctx.MkRealConst($"{target}_x"), ctx.MkRealConst($"{target}_y")));
+                    }
+                    int x = int.Parse(match.Groups[2].Value);
+                    int y = int.Parse(match.Groups[3].Value);
+                    solver.Assert(ctx.MkEq(vars[target].x, ctx.MkReal(x)));
+                    solver.Assert(ctx.MkEq(vars[target].y, ctx.MkReal(y)));
+                }
+                else if (instruction.Contains(" from "))
+                {
+                    Match match = Regex.Match(instruction, @"^([A-Z]+) is ([+-]\d+),([+-]\d+) from ([A-Z]+)$");
+                    string target = match.Groups[1].Value;
+                    int offX = int.Parse(match.Groups[2].Value); 
+                    int offY = int.Parse(match.Groups[3].Value); 
+                    string from = match.Groups[4].Value;
+                    if (vars.ContainsKey(target) == false)
+                    {
+                        vars.Add(target, (ctx.MkRealConst($"{target}_x"), ctx.MkRealConst($"{target}_y")));
+                    }
+                    if (vars.ContainsKey(from) == false)
+                    {
+                        vars.Add(from, (ctx.MkRealConst($"{from}_x"), ctx.MkRealConst($"{from}_y")));
+                    }
+                    solver.Assert(ctx.MkEq(vars[target].x, ctx.MkAdd(ctx.MkReal(offX), vars[from].x)));
+                    solver.Assert(ctx.MkEq(vars[target].y, ctx.MkAdd(ctx.MkReal(offY), vars[from].y)));
+
+                }
+                else if (instruction.Contains(" between "))
+                {
+                    Match match = Regex.Match(instruction, @"^([A-Z]+) is between ([A-Z]+) and ([A-Z]+)$");
+                    string target = match.Groups[1].Value;
+                    string from = match.Groups[2].Value;
+                    string from2 = match.Groups[3].Value;
+                    if (vars.ContainsKey(target) == false)
+                    {
+                        vars.Add(target, (ctx.MkRealConst($"{target}_x"), ctx.MkRealConst($"{target}_y")));
+                    }
+                    if (vars.ContainsKey(from) == false)
+                    {
+                        vars.Add(from, (ctx.MkRealConst($"{from}_x"), ctx.MkRealConst($"{from}_y")));
+                    }
+                    if (vars.ContainsKey(from2) == false)
+                    {
+                        vars.Add(from2, (ctx.MkRealConst($"{from2}_x"), ctx.MkRealConst($"{from2}_y")));
+                    }
+                    solver.Assert(ctx.MkEq(ctx.MkMul(vars[target].x, ctx.MkReal(2)), ctx.MkAdd(vars[from].x, vars[from2].x)));
+                    solver.Assert(ctx.MkEq(ctx.MkMul(vars[target].y, ctx.MkReal(2)), ctx.MkAdd(vars[from].y, vars[from2].y)));
+
+                }
+            }
+
+            if (solver.Check() == Status.SATISFIABLE)
+            {
+                Model model = solver.Model;
+                Expr valueX = model.Evaluate(vars[name].x);
+                Expr valueY = model.Evaluate(vars[name].y);
+                Console.WriteLine($"{valueX},{valueY}");
+            }
+            else
+            {
+                Console.WriteLine("Not satisfiable");
+            }
+
             return 0;
         }
 
