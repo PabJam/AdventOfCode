@@ -78,15 +78,6 @@ namespace _2026
         {
             Grid grid = Grid.Create(input);
 
-            Dictionary<Vector2Int, HashSet<char>> possibilities = new Dictionary<Vector2Int, HashSet<char>>();
-            foreach (var (pos, tile) in grid.map)
-            {
-                if (tile != '.') { continue; }
-                HashSet<char> options = new HashSet<char>() { '|', '-', 'F', '7', 'L', 'J'};
-                ReducePosibilities(grid, pos, options);
-                possibilities.Add(pos, options);
-            }
-
             int len = 0;
             foreach (var (pos, tile) in grid.map)
             {
@@ -94,7 +85,17 @@ namespace _2026
                 
             }
 
-            Solve(grid, possibilities, len);
+            Dictionary<Vector2Int, HashSet<char>> possibilities = new Dictionary<Vector2Int, HashSet<char>>();
+            foreach (var (pos, tile) in grid.map)
+            {
+                if (tile != '.') { continue; }
+                HashSet<char> options = new HashSet<char>() { '|', '-', 'F', '7', 'L', 'J'};
+                ReducePosibilities(grid, pos, options, len);
+                possibilities.Add(pos, options);
+            }
+
+
+            Solve(ref grid, ref possibilities, len);
 
             long cost = 0;
             foreach (var (pos, tile) in grid.map)
@@ -105,38 +106,61 @@ namespace _2026
             return cost;
         }
 
-        private static bool Solve(Grid grid, Dictionary<Vector2Int, HashSet<char>> possibilities, int len)
+        private static bool Solve(ref Grid grid, ref Dictionary<Vector2Int, HashSet<char>> possibilities, int len)
         {
-            if (possibilities.Count == 0)
+            
+            while (true)
             {
-                return CheckValid(grid, len);
-            }
-            HashSet<Vector2Int> updated = new HashSet<Vector2Int>(); 
-            foreach (var (pos, options) in possibilities)
-            {
-                if (options.Count == 1) 
-                { 
-                    updated.Add(pos);
-                    grid.map[pos] = options.First();
+                if (possibilities.Count == 0)
+                {
+                    Vector2Int startPos = Vector2Int.Zero;
+                    foreach (var (pos, tile) in grid.map)
+                    {
+                        if (tile != '#')
+                        {
+                            startPos = pos;
+                            break;
+                        }
+                    }
+                    (bool, int) trace = CheckValid(grid, startPos);
+                    if (trace.Item1 == true && trace.Item2 == len) { return true; }
+                    return false;
+                }
+                HashSet<Vector2Int> updated = new HashSet<Vector2Int>();
+                foreach (var (pos, options) in possibilities)
+                {
+                    if (options.Count == 1)
+                    {
+                        updated.Add(pos);
+                        grid.map[pos] = options.First();
+                    }
+                }
+                foreach (Vector2Int pos in updated)
+                {
+                    possibilities.Remove(pos);
+                }
+                foreach (Vector2Int pos in possibilities.Keys)
+                {
+                    HashSet<char> options = possibilities[pos];
+                    if (ReducePosibilities(grid, pos, options, len) == false) { return false; }
+                }
+                if (updated.Count == 0)
+                {
+                    bool solved = TakeGuess(ref grid, ref possibilities, len);
+                    if (solved) { return true; }
+                    else
+                    {
+                        if (possibilities.Count == 0)
+                        {
+                            throw new Exception("???");
+                        }
+                    }
                 }
             }
-            foreach (Vector2Int pos in updated)
-            {
-                possibilities.Remove(pos);
-            }
-            foreach (Vector2Int pos in possibilities.Keys)
-            {
-                HashSet<char> options = possibilities[pos];
-                if (ReducePosibilities(grid, pos, options) == false) { return false; }
-            }
-            if (updated.Count == 0) 
-            {
-                TakeGuess(grid, possibilities, len);
-            }
-            return Solve(grid, possibilities, len);
+            
         }
 
-        private static bool TakeGuess(Grid grid, Dictionary<Vector2Int, HashSet<char>> possibilities, int len)
+        private static bool TakeGuess(ref Grid grid, ref Dictionary<Vector2Int, HashSet<char>> possibilities, int len)
         {
             Vector2Int testPos = possibilities.First().Key;
             foreach (var (pos, options) in possibilities)
@@ -156,7 +180,7 @@ namespace _2026
             }
             posCopy[testPos].Clear();
             posCopy[testPos].Add(testing);
-            bool result = Solve(copy, posCopy, len);
+            bool result = Solve(ref copy, ref posCopy, len);
             if (result == false)
             {
                 possibilities[testPos].Remove(testing);
@@ -170,7 +194,7 @@ namespace _2026
             }
         }
 
-        private static bool ReducePosibilities(Grid grid, Vector2Int pos, HashSet<char> posibilities)
+        private static bool ReducePosibilities(Grid grid, Vector2Int pos, HashSet<char> posibilities, int len)
         {
             Vector2Int dir1 = Vector2Int.Zero;
             Vector2Int dir2 = Vector2Int.Zero;
@@ -213,23 +237,27 @@ namespace _2026
             else if (dir1 == Vector2Int.Down && dir2 == Vector2Int.Left) { posibilities.Add('7'); }
             else if (dir1 == Vector2Int.Right && dir2 == Vector2Int.Up) { posibilities.Add('L'); }
             else if (dir1 == Vector2Int.Left && dir2 == Vector2Int.Up) { posibilities.Add('J'); }
-        
+
+            HashSet<char> removed = new HashSet<char>();
+            foreach (char option in posibilities)
+            {
+                char ori = grid.map[pos];
+                grid.map[pos] = option;
+                (bool, int) trace = CheckValid(grid, pos);
+                grid.map[pos] = ori;
+                if (trace.Item1 == true && trace.Item2 < len) { removed.Add(option); }
+                
+            }
+            foreach (char option in removed)
+            {
+                posibilities.Remove(option);
+            }
             if (posibilities.Count == 0) { return false; }
             return true;
         }
 
-        private static bool CheckValid(Grid grid, int length)
+        private static (bool, int) CheckValid(Grid grid, Vector2Int startPos)
         {
-            Vector2Int startPos = Vector2Int.Zero;
-            foreach (var (pos, tile) in grid.map)
-            {
-                if (tile != '#')
-                {
-                    startPos = pos;
-                    break;
-                }
-            }
-
             Vector2Int direction = Vector2Int.Zero;
             Vector2Int currentPos = startPos;
 
@@ -260,7 +288,7 @@ namespace _2026
             while (true)
             {
                 (bool, bool) check = CheckPassable(currentPos, direction, grid);
-                if (check.Item1 == false || check.Item2 == false) { return false; }
+                if (check.Item1 == false || check.Item2 == false) { return (false, count); }
                 currentPos = currentPos + direction;
                 switch (grid.map[currentPos])
                 {
@@ -287,8 +315,7 @@ namespace _2026
                 if (currentPos == startPos) { break; }
             }
 
-            if (count == length) { return true; }
-            return false;
+            return (true, count);
         }
 
         private static long GetCost(Vector2Int pos, char tile)
