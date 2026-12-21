@@ -120,7 +120,8 @@ namespace _2026
 
             public void ExecuteRanges(List<NumberRange> ranges)
             {
-                int split = 0;
+                int split = ranges.Count;
+                List<NumberRange> affected;
                 if (conditional)
                 {
                     long lower = 0;
@@ -144,30 +145,42 @@ namespace _2026
                             NumberRange range = ranges[i];
                             ranges.RemoveAt(i);
                             ranges.InsertRange(i, range.Split(lower, upper));
-                            split = i;
+                            split = i + 1;
                             break;
                         }
-                        else if (ranges[i].Contains(lower)) 
-                        {
-                            // todo split correctly and only apply instruction to affected range
-                            split = i;
-                            break;
-                        }
+                        else if (ranges[i].start >= upper) { split = i; break; }
                     }
-                }
-                
-                if (type == InstructionType.Add)
-                {
-                    for (int i = 0; i < ranges.Count; i++)
+
+                    if (condition == '>')
                     {
-                        ranges[i].Shift(constant);
+                        affected = ranges[split..];
+                    }
+                    else
+                    {
+                        affected = ranges[..split];
                     }
                 }
                 else
                 {
-                    // implement translation
+                    affected = ranges;
+                }
+                
+                if (type == InstructionType.Add)
+                {
+                    for (int i = 0; i < affected.Count; i++)
+                    {
+                        affected[i].Shift(constant);
+                    }
+                }
+                else
+                {
+                    for (int i = 0; i < affected.Count; i++)
+                    {
+                        affected[i].Mirror(constant);
+                    }
                 }
 
+                ranges.Sort();
                 NumberRange.MultiMerge(ranges);
             }
 
@@ -189,9 +202,9 @@ namespace _2026
             return acc;
         }
 
-        private class NumberRange
+        private class NumberRange : IComparable<NumberRange>
         {
-            public enum Relation { Smaller, Bigger, LowerBound, Upperbound, Contained, Contains, Equal };
+            //public enum Relation { Smaller, Bigger, LowerBound, Upperbound, Contained, Contains, Equal };
             public long start;
             public long end;
             public long value;
@@ -207,56 +220,40 @@ namespace _2026
                 return false;
             }
 
-            // Returns the relation from the few of this Numberrange
-            public NumberRange.Relation GetRelation(NumberRange other)
-            {
-                if (end < other.start) { return Relation.Smaller; }
-                if (start > other.end) { return Relation.Bigger; }
-                if (start < other.start && end <= other.end) { return Relation.LowerBound; }
-                if (start >= other.start && end > other.end) { return Relation.Upperbound; }
-                if (start > other.start && end < other.end) {return Relation.Contained; }
-                if (start < other.start && end > other.end) { return Relation.Contains; }
-                return Relation.Equal;
-            }
             public List<NumberRange> Merge(NumberRange other)
             {
-                NumberRange.Relation relation = GetRelation(other);
+                
                 List<NumberRange> ranges = new List<NumberRange>();
-                switch (relation)
+                if (end >= other.start && start <= other.end)
                 {
-                    case Relation.Smaller:
-                        ranges.Add(this);
-                        ranges.Add(other);
-                        break;
-                    case Relation.Bigger:
-                        ranges.Add(other);
-                        ranges.Add(this);
-                        break;
-                    case Relation.LowerBound:
-                        ranges.Add(new NumberRange(start, other.start - 1, value));
-                        ranges.Add(new NumberRange(other.start, end, value + other.value));
-                        ranges.Add(new NumberRange(end + 1, other.end, other.value));
-                        break;
-                    case Relation.Upperbound:
-                        ranges.Add(new NumberRange(other.start, start - 1, other.value));
-                        ranges.Add(new NumberRange(start, other.end, value + other.value));
-                        ranges.Add(new NumberRange(other.end + 1, end, value));
-                        break;
-                    case Relation.Contained:
-                        ranges.Add(new NumberRange(other.start, start - 1, other.value));
-                        ranges.Add(new NumberRange(start, end, value + other.value));
-                        ranges.Add(new NumberRange(end + 1, other.end, other.value));
-                        break;
-                    case Relation.Contains:
-                        ranges.Add(new NumberRange(start, other.start -1 , value));
-                        ranges.Add(new NumberRange(other.start, other.end, value + other.value));
-                        ranges.Add(new NumberRange(other.end + 1, end, value));
-                        break;
-                    case Relation.Equal:
-                        ranges.Add(this);
-                        break;
-                    default:
-                        break;
+                    long overlapStart, overlapEnd;
+                    overlapStart = Math.Max(start, other.start);
+                    overlapEnd = Math.Min(end, other.end);
+
+                    if (start < overlapStart)
+                    {
+                        ranges.Add(new NumberRange(start, overlapStart - 1, value));
+                    }
+                    else if (other.start < overlapStart)
+                    {
+                        ranges.Add(new NumberRange(other.start, overlapStart - 1, other.value));
+                    }
+                    ranges.Add(new NumberRange(overlapStart, overlapEnd, value + other.value));
+                    if (overlapEnd < end)
+                    {
+                        ranges.Add(new NumberRange(overlapEnd + 1, end, value));
+                    }
+                    else if (overlapEnd < other.end)
+                    {
+                        ranges.Add(new NumberRange(overlapEnd + 1, other.end, other.value));
+                    }
+
+                }
+                else
+                {
+                    ranges.Add(this);
+                    ranges.Add(other);
+                    ranges.Sort();
                 }
                 return ranges;
             }
@@ -265,14 +262,16 @@ namespace _2026
             {
                 while (true)
                 {
+                    ranges.Sort();
                     bool merged = false;
                     for (int i = 1; i < ranges.Count; i++)
                     {
                         NumberRange lower = ranges[i - 1];
                         NumberRange higher = ranges[i];
+                        if (lower.end >= higher.start && lower.start <= higher.end) { merged  = true; }
                         List<NumberRange> mergedRanges = lower.Merge(higher);
+                        ranges.RemoveRange(i - 1, 2);
                         ranges.InsertRange(i - 1, mergedRanges);
-                        if (mergedRanges.Count != 2) { merged  = true; }
                         i += mergedRanges.Count - 2;
                     }
                     if (merged == false) { return; } 
@@ -308,9 +307,47 @@ namespace _2026
                 }
             }
 
+            public void Mirror(long shift)
+            {
+                long nextStart, nextEnd;
+                if (start == long.MinValue)
+                {
+                    nextEnd = long.MaxValue;
+                }
+                else
+                {
+                    nextEnd = start * -1 + shift;
+                }
+                if (end == long.MaxValue)
+                {
+                    nextStart = long.MinValue;
+                }
+                else
+                {
+                    nextStart = end * -1 + shift;
+                }
+                if (nextStart < nextEnd)
+                {
+                    start = nextStart;
+                    end = nextEnd;
+                }
+                else
+                {
+                    start = nextEnd;
+                    end = nextStart;
+                }
+            }
+
             public override string ToString()
             {
                 return $"({start}; {value}; {end})";
+            }
+
+            public int CompareTo(NumberRange? other)
+            {
+                if (other == null) {  return 1 ; }
+                int cmp = start.CompareTo(other.start);
+                return cmp != 0 ? cmp : end.CompareTo(other.end);
             }
         }
 
